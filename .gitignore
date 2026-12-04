@@ -1,0 +1,10 @@
+build/
+obj_dir/
+*.vcd
+*.fst
+
+# Quartus output and local workspace metadata
+db/
+incremental_db/
+output_files/
+*.qws

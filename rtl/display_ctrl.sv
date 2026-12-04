@@ -1,141 +1,74 @@
-import game_types::*;
-
 module display_ctrl (
-    input state_t state,
+    input game_types::state_t state,
     input logic blink_on,
-    input logic [3:0] target [3:0],
-    input logic [3:0] guess  [3:0],
-    input logic [3:0] candidate,
+    input game_types::code_t target, guess,
+    input game_types::digit_t candidate,
+    input logic [1:0] active_digit,
     input logic sw_valid,
     input logic [2:0] chances,
     input logic [3:0] is_random,
-    
     output logic [6:0] HEX5, HEX4, HEX3, HEX2,
     output logic [9:0] LEDR
 );
+    import game_types::*;
 
-    logic [3:0] char_val [3:0];
-    
-    localparam C_L = 4'hD;
-    localparam C_O = 4'h0;
-    localparam C_S = 4'h5;
-    localparam C_E = 4'hE;
-    localparam C_A = 4'hA;
-    localparam C_b = 4'hB;
-    localparam C_U = 4'hC;
-    localparam C_BLK = 4'hF;
+    localparam digit_t C_UNSET = 4'hC, C_BLANK = 4'hF;
+    code_t characters;
+    code_t entered_code;
+
+    assign entered_code = (state == S_SET) ? target : guess;
 
     always_comb begin
-        char_val[3] = C_BLK; char_val[2] = C_BLK; 
-        char_val[1] = C_BLK; char_val[0] = C_BLK;
-        LEDR = 10'd0;
-
-		  //Handle guess event
-        if (state == S_GUESS_D3 || state == S_GUESS_D2 || state == S_GUESS_D1 || state == S_GUESS_D0) begin
-            case (chances)
-                5: begin LEDR[4] = blink_on; LEDR[3:0] = 4'b1111; end
-                4: begin LEDR[3] = blink_on; LEDR[2:0] = 3'b111; end
-                3: begin LEDR[2] = blink_on; LEDR[1:0] = 2'b11; end
-                2: begin LEDR[1] = blink_on; LEDR[0] = 1'b1; end
-                1: begin LEDR[0] = blink_on; end
-                default: LEDR[4:0] = 5'b0;
-            endcase
-        end else if (state == S_SHOW_RESULT) begin
-            case (chances)
-                5: LEDR[4:0] = 5'b11111;
-                4: LEDR[4:0] = 5'b01111;
-                3: LEDR[4:0] = 5'b00111;
-                2: LEDR[4:0] = 5'b00011;
-                1: LEDR[4:0] = 5'b00001;
-                default: LEDR[4:0] = 5'b0;
-            endcase
-        end
+        characters = {4{C_BLANK}};
+        LEDR = '0;
 
         case (state)
             S_IDLE: begin
-                char_val[3] = 4'd1; char_val[2] = C_A; 
-                char_val[1] = 4'd2; char_val[0] = C_b;
-                if (blink_on) LEDR = 10'b1111111111;
+                characters = 16'h1A2B;
+                LEDR = {10{blink_on}};
             end
-
-            //Setting Phase
-            S_SET_D3: begin
-                char_val[3] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-                char_val[2] = C_U; char_val[1] = C_U; char_val[0] = C_U;
+            S_SET, S_GUESS: begin
+                for (int i = 0; i < 4; i++) begin
+                    if (i > int'(active_digit))
+                        characters[i] = (state == S_SET && is_random[i]) ? C_UNSET : entered_code[i];
+                    else if (i == int'(active_digit))
+                        characters[i] = blink_on ? (sw_valid ? candidate : C_UNSET) : C_BLANK;
+                    else
+                        characters[i] = C_UNSET;
+                end
             end
-            S_SET_D2: begin
-                char_val[3] = is_random[3] ? C_U : target[3];
-                char_val[2] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-                char_val[1] = C_U; char_val[0] = C_U;
-            end
-            S_SET_D1: begin
-                char_val[3] = is_random[3] ? C_U : target[3];
-                char_val[2] = is_random[2] ? C_U : target[2];
-                char_val[1] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-                char_val[0] = C_U;
-            end
-            S_SET_D0: begin
-                char_val[3] = is_random[3] ? C_U : target[3];
-                char_val[2] = is_random[2] ? C_U : target[2];
-                char_val[1] = is_random[1] ? C_U : target[1];
-                char_val[0] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-            end
-
-            //Guessing Phase
-            S_GUESS_D3: begin
-                char_val[3] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-                char_val[2] = C_U; char_val[1] = C_U; char_val[0] = C_U;
-            end
-            S_GUESS_D2: begin
-                char_val[3] = guess[3];
-                char_val[2] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-                char_val[1] = C_U; char_val[0] = C_U;
-            end
-            S_GUESS_D1: begin
-                char_val[3] = guess[3]; char_val[2] = guess[2];
-                char_val[1] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-                char_val[0] = C_U;
-            end
-            S_GUESS_D0: begin
-                char_val[3] = guess[3]; char_val[2] = guess[2]; char_val[1] = guess[1];
-                char_val[0] = blink_on ? (sw_valid ? candidate : C_U) : C_BLK;
-            end
-
-            //Showing Result
             S_SHOW_RESULT: begin
-                char_val[3] = guess[3]; char_val[2] = guess[2];
-                char_val[1] = guess[1]; char_val[0] = guess[0];
-
-                if (guess[3] == target[3]) LEDR[9] = 1'b1;
-                else if (guess[3] == target[2] || guess[3] == target[1] || guess[3] == target[0]) LEDR[9] = blink_on;
-                
-                if (guess[2] == target[2]) LEDR[8] = 1'b1;
-                else if (guess[2] == target[3] || guess[2] == target[1] || guess[2] == target[0]) LEDR[8] = blink_on;
-
-                if (guess[1] == target[1]) LEDR[7] = 1'b1;
-                else if (guess[1] == target[3] || guess[1] == target[2] || guess[1] == target[0]) LEDR[7] = blink_on;
-
-                if (guess[0] == target[0]) LEDR[6] = 1'b1;
-                else if (guess[0] == target[3] || guess[0] == target[2] || guess[0] == target[1]) LEDR[6] = blink_on;
+                characters = guess;
+                for (int i = 0; i < 4; i++) begin
+                    for (int j = 0; j < 4; j++) begin
+                        if (guess[i] == target[j])
+                            LEDR[6+i] = (i == j) ? 1'b1 : blink_on;
+                    end
+                end
             end
-
             S_WIN: begin
-                char_val[3] = 4'd4; char_val[2] = C_A; 
-                char_val[1] = 4'd0; char_val[0] = C_b;
-                if (blink_on) LEDR = 10'b1111111111;
+                characters = 16'h4A0B;
+                LEDR = {10{blink_on}};
             end
-
             S_LOSE: begin
-                char_val[3] = C_L; char_val[2] = C_O; 
-                char_val[1] = C_S; char_val[0] = C_E;
-                if (blink_on) LEDR = 10'b1111111111;
+                characters = 16'hD05E; // Seven-segment rendering of LOSE
+                LEDR = {10{blink_on}};
             end
+            default: begin end
         endcase
+
+        if (state == S_GUESS || state == S_SHOW_RESULT) begin
+            for (int i = 0; i < int'(MAX_CHANCES); i++) begin
+                if (i + 1 < int'(chances))
+                    LEDR[i] = 1'b1;
+                else if (i + 1 == int'(chances))
+                    LEDR[i] = (state == S_SHOW_RESULT) || blink_on;
+            end
+        end
     end
 
-    hex_decoder h5(char_val[3], HEX5);
-    hex_decoder h4(char_val[2], HEX4);
-    hex_decoder h3(char_val[1], HEX3);
-    hex_decoder h2(char_val[0], HEX2);
-
+    hex_decoder h5 (.hex_in(characters[3]), .hex_out(HEX5));
+    hex_decoder h4 (.hex_in(characters[2]), .hex_out(HEX4));
+    hex_decoder h3 (.hex_in(characters[1]), .hex_out(HEX3));
+    hex_decoder h2 (.hex_in(characters[0]), .hex_out(HEX2));
 endmodule

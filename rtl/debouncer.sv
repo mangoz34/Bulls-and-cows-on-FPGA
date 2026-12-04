@@ -1,21 +1,36 @@
-module debouncer(clk, reset_n, key_in, key_pulse);
-	input logic clk, reset_n, key_in;
-	output logic key_pulse;
-	logic [2:0] btn_sync;
-	logic btn_stable, btn_prev;
-	
-	always_ff @(posedge clk or negedge reset_n) begin
-		if(!reset_n) begin
-			btn_sync <= 3'b111;
-			btn_prev <= 1'b0;
-		end else begin
-			btn_sync <= {btn_sync[1:0], key_in};
-			btn_prev <= btn_stable;
-		end
-	end
-	
-	assign btn_stable = (btn_sync == 3'b000);
-	
-	assign key_pulse = btn_stable && !btn_prev;
+module debouncer #(
+    parameter int unsigned STABLE_CYCLES = 500_000
+) (
+    input  logic clk, reset_n, key_in,
+    output logic key_pulse
+);
+    localparam int COUNT_BITS = (STABLE_CYCLES > 1) ? $clog2(STABLE_CYCLES) : 1;
+    localparam logic [COUNT_BITS-1:0] LAST_COUNT = COUNT_BITS'(STABLE_CYCLES - 1);
 
+    logic [1:0] key_sync;
+    logic stable_key;
+    logic [COUNT_BITS-1:0] count;
+
+    always_ff @(posedge clk or negedge reset_n) begin
+        if (!reset_n) begin
+            key_sync <= 2'b11;
+            stable_key <= 1'b1;
+            count <= '0;
+            key_pulse <= 1'b0;
+        end else begin
+            key_sync <= {key_sync[0], key_in};
+            key_pulse <= 1'b0;
+
+            // Require a stable release as well as a stable press before firing again.
+            if (key_sync[1] == stable_key) begin
+                count <= '0;
+            end else if (count == LAST_COUNT) begin
+                stable_key <= key_sync[1];
+                count <= '0;
+                key_pulse <= !key_sync[1];
+            end else begin
+                count <= count + 1'b1;
+            end
+        end
+    end
 endmodule
